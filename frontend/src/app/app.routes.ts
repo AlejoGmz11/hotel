@@ -29,6 +29,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/booking/trips').then((m) => m.Trips),
   },
   {
+    path: 'pago-simulado/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/booking/simulated-payment').then((m) => m.SimulatedPayment),
+  },
+  {
     path: 'anfitrion',
     canActivate: [hostGuard],
     children: [

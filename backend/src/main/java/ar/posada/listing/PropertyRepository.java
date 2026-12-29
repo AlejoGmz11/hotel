@@ -20,6 +20,13 @@ interface PropertyRepository extends JpaRepository<Property, Long> {
                 and b.checkIn < :checkOut and b.checkOut > :checkIn)
             """;
 
+    /** Como la anterior, pero lo que venció sin pagarse ya no cuenta: se suelta al reservar. */
+    String AVAILABLE = """
+            not exists (select 1 from Booking b where b.roomId = r.id
+                and (b.status = 'CONFIRMED' or b.status = 'PENDING_PAYMENT' and b.expiresAt > instant)
+                and b.checkIn < :checkOut and b.checkOut > :checkIn)
+            """;
+
     String MATCHES = """
             from Property p join p.roomTypes t
             where p.published = true
@@ -30,7 +37,7 @@ interface PropertyRepository extends JpaRepository<Property, Long> {
               and t.pricePerNight between :minPrice and :maxPrice
               and (select count(a) from Property q join q.amenities a where q = p and a in :amenities) >= :required
               and exists (select 1 from Room r where r.roomType = t and r.active = true and
-            """ + NOT_BOOKED + ")";
+            """ + AVAILABLE + ")";
 
     interface SearchHit {
 
@@ -55,7 +62,7 @@ interface PropertyRepository extends JpaRepository<Property, Long> {
             @Param("required") long required, @Param("checkIn") LocalDate checkIn,
             @Param("checkOut") LocalDate checkOut, Pageable pageable);
 
-    @Query("select count(r) from Room r where r.roomType.id = :roomTypeId and r.active = true and " + NOT_BOOKED)
+    @Query("select count(r) from Room r where r.roomType.id = :roomTypeId and r.active = true and " + AVAILABLE)
     int countFreeRooms(@Param("roomTypeId") Long roomTypeId, @Param("checkIn") LocalDate checkIn,
             @Param("checkOut") LocalDate checkOut);
 }

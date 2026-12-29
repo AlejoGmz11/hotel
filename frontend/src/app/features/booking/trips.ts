@@ -1,10 +1,11 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { formatDay } from '../../core/dates';
 import { detailOf } from '../search/catalog';
 import { BOOKINGS, Booking, BookingStatus, STATUS_LABELS } from './booking';
+import { GO_TO_CHECKOUT, PaymentLink, formatPesos } from './payment';
 
 const TABS: { label: string; statuses: BookingStatus[] }[] = [
   { label: 'Próximos', statuses: ['CONFIRMED', 'PENDING_PAYMENT'] },
@@ -18,8 +19,8 @@ const TABS: { label: string; statuses: BookingStatus[] }[] = [
   template: `
     <main class="mx-auto max-w-4xl px-4 py-6 sm:px-8">
       <h1 class="font-display text-3xl font-bold">Mis viajes</h1>
-      @if (nueva()) {
-        <p class="mt-4 rounded-xl bg-primary-soft p-4 font-semibold" role="status">¡Listo! Tu reserva quedó confirmada.</p>
+      @if (notice()) {
+        <p class="mt-4 rounded-xl bg-primary-soft p-4 font-semibold" role="status">{{ notice() }}</p>
       }
 
       <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar viajes">
@@ -52,10 +53,26 @@ const TABS: { label: string; statuses: BookingStatus[] }[] = [
                   US$ {{ booking.total }}
                 </p>
                 <p class="text-sm text-muted">{{ booking.address }}, {{ booking.city }}, {{ booking.province }}</p>
-                @if (booking.cancellable) {
+                @if (booking.status === 'PENDING_PAYMENT') {
+                  <p class="mt-1 text-sm font-semibold">
+                    @if (remaining(booking); as left) {
+                      Te guardamos la habitación por {{ left }}. A pagar: {{ pesos(booking.chargeArs!) }}.
+                    } @else {
+                      Se terminó el tiempo para pagar.
+                    }
+                  </p>
+                } @else if (booking.cancellable) {
                   <p class="mt-1 text-sm text-muted">Cancelación gratis hasta el {{ day(booking.cancellableUntil) }}.</p>
                 }
+                @if (booking.refundPending) {
+                  <p class="field-error mt-1">
+                    Hay un pago tuyo para devolver. El reintegro todavía no es automático.
+                  </p>
+                }
                 <div class="mt-3 flex flex-wrap gap-2">
+                  @if (booking.status === 'PENDING_PAYMENT' && remaining(booking)) {
+                    <button type="button" class="button" (click)="pay(booking.id)">Completar pago</button>
+                  }
                   @if (booking.propertyPublished) {
                     <a class="button-secondary" [routerLink]="['/alojamientos', booking.propertyId]">Ver alojamiento</a>
                   }
@@ -79,13 +96,16 @@ const TABS: { label: string; statuses: BookingStatus[] }[] = [
 })
 export class Trips {
   private readonly http = inject(HttpClient);
+  private readonly goToCheckout = inject(GO_TO_CHECKOUT);
 
-  /** Llega como ?nueva= después de reservar. */
-  readonly nueva = input<string>();
+  /** Llega como ?reserva= al volver de pagar. */
+  readonly reserva = input<string>();
 
   protected readonly tabs = TABS;
   protected readonly labels = STATUS_LABELS;
   protected readonly day = formatDay;
+  protected readonly pesos = formatPesos;
+  private readonly now = signal(Date.now());
   protected readonly tab = signal(0);
   protected readonly confirming = signal<number | undefined>(undefined);
   protected readonly error = signal('');
@@ -95,6 +115,80 @@ export class Trips {
     const all = this.bookings.hasValue() ? this.bookings.value() : [];
     return all.filter((booking) => TABS[this.tab()].statuses.includes(booking.status));
   });
+
+  private readonly returned = computed(() => {
+    const all = this.bookings.hasValue() ? this.bookings.value() : [];
+    return all.find((booking) => booking.id === Number(this.reserva()));
+  });
+  protected readonly notice = computed(() => {
+    switch (this.returned()?.status) {
+      case 'CONFIRMED':
+        return '¡Listo! Tu reserva quedó confirmada.';
+      case 'PENDING_PAYMENT':
+        return 'Estamos esperando el pago. Si ya pagaste, se confirma sola en unos segundos.';
+      case 'EXPIRED':
+        return 'Se venció el tiempo para pagar y la habitación se liberó.';
+      default:
+        return '';
+    }
+  });
+  private checked = false;
+
+  constructor() {
+    // Al volver de pagar se pregunta una vez, sin esperar a la revisión del servidor.
+    effect(() => {
+      const booking = this.returned();
+      if (booking?.status === 'PENDING_PAYMENT' && !this.checked) {
+        this.checked = true;
+        void this.check(booking.id);
+      }
+    });
+
+    let seconds = 0;
+    const timer = setInterval(() => {
+      this.now.set(Date.now());
+      const waiting = this.bookings.hasValue()
+        && this.bookings.value().some((booking) => booking.status === 'PENDING_PAYMENT');
+      // El pago se confirma en el servidor: mientras haya uno pendiente se vuelve a mirar.
+      if (++seconds % 5 === 0 && waiting) {
+        this.bookings.reload();
+      }
+    }, 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
+
+  /** Minutos y segundos que quedan para pagar; vacío si ya se terminaron. */
+  protected remaining(booking: Booking): string {
+    const left = Math.floor((Date.parse(booking.expiresAt!) - this.now()) / 1000);
+    return left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+  }
+
+  protected async pay(id: number): Promise<void> {
+    this.error.set('');
+    try {
+      const link = await firstValueFrom(
+        this.http.post<PaymentLink>(`${BOOKINGS}/${id}/payment`, null),
+      );
+      this.goToCheckout(link.url);
+    } catch (error) {
+      this.error.set(detailOf(error, 'No pudimos abrir el pago. Probá de nuevo.'));
+      this.bookings.reload();
+    }
+  }
+
+  private async check(id: number): Promise<void> {
+    try {
+      this.replace(await firstValueFrom(
+        this.http.post<Booking>(`${BOOKINGS}/${id}/payment/check`, null),
+      ));
+    } catch {
+      // Si el proveedor no responde, la revisión del servidor lo confirma después.
+    }
+  }
+
+  private replace(updated: Booking): void {
+    this.bookings.update((all) => all?.map((booking) => (booking.id === updated.id ? updated : booking)));
+  }
 
   /** El primer toque pide confirmación; el segundo cancela. */
   protected async cancel(id: number): Promise<void> {
@@ -106,7 +200,7 @@ export class Trips {
     this.error.set('');
     try {
       const cancelled = await firstValueFrom(this.http.post<Booking>(`${BOOKINGS}/${id}/cancel`, null));
-      this.bookings.update((all) => all?.map((booking) => (booking.id === id ? cancelled : booking)));
+      this.replace(cancelled);
     } catch (error) {
       this.error.set(detailOf(error, 'No pudimos cancelar. Probá de nuevo.'));
     }

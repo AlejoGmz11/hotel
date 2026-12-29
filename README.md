@@ -47,7 +47,36 @@ Por defecto las fotos se guardan en disco. Para usar Cloudinary, copiá `.env.ex
 
 ## Reservas
 
-Piden sesión: `POST /api/bookings`, `GET /api/bookings/me` y `POST /api/bookings/{id}/cancel`. El precio se calcula en el servidor y queda congelado, con un 8 % de cargo por servicio. Se puede cancelar hasta 7 días antes de la llegada. Por ahora se confirman sin cobrar; el pago llega con la fase 5.
+Piden sesión: `POST /api/bookings`, `GET /api/bookings/me` y `POST /api/bookings/{id}/cancel`. El precio se calcula en el servidor y queda congelado, con un 8 % de cargo por servicio. Se puede cancelar hasta 7 días antes de la llegada.
+
+## Pagos
+
+Una reserva nace como **pendiente de pago** y aparta la habitación 15 minutos. Pasa sola a **confirmada** cuando entra el pago, o a **vencida** si no llega a tiempo.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/bookings/{id}/payment` | Devuelve el link de pago |
+| `POST /api/bookings/{id}/payment/check` | Consulta cómo quedó el pago, sin esperar el aviso |
+| `POST /api/payments/webhook` | Aviso de Mercado Pago (público, firmado) |
+
+### Sin cuenta de Mercado Pago
+
+`docker compose` usa pagos **simulados**: una pantalla de la propia app para aprobar o rechazar. No se cobra nada. Fuera de Docker se activa con `PAYMENTS_SIMULATED=true`. No va en un entorno público: cualquiera confirmaría reservas sin pagar.
+
+### Con Mercado Pago en modo de prueba
+
+1. Creá una aplicación en [Tus integraciones](https://www.mercadopago.com.ar/developers/panel/app) y copiá el Access Token de las **credenciales de prueba** (no el de producción).
+2. Copiá `.env.example` como `.env` y completá `MP_ACCESS_TOKEN`. Con token, los pagos simulados se desactivan.
+3. Levantá con `docker compose up -d --build`, reservá y pagá en una ventana privada con una [tarjeta de prueba](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/integration-test/test-purchases) y el nombre `APRO` (aprobado) u `OTHE` (rechazado).
+
+En local, Mercado Pago no puede avisarle a la app ni redirigir de vuelta: la API consulta el pago cada 15 segundos, así que alcanza con volver a **Mis viajes**. Para recibir avisos hace falta una URL `https` que apunte a http://localhost:4300 (un túnel): ponela en `APP_PUBLIC_URL` y copiá en `MP_WEBHOOK_SECRET` la firma secreta de la sección Webhooks.
+
+Los precios están en dólares y Mercado Pago cobra en pesos, al valor fijo de `PAYMENT_ARS_PER_USD` (1500 por defecto, de ejemplo). El importe en pesos queda congelado al reservar.
+
+### Límites conocidos
+
+- Los reintegros son manuales, desde el panel de Mercado Pago. **Mis viajes** marca los pagos que hay que devolver (reserva cancelada o vencida que se cobró igual).
+- Un reintegro o contracargo hecho después no cambia el estado de la reserva.
 
 ## Desarrollar
 
@@ -72,6 +101,8 @@ npm install
 npm start
 ```
 
+Fuera de Docker los pagos arrancan apagados: para reservar, definí antes `PAYMENTS_SIMULATED=true`.
+
 Si el stack completo está levantado, antes hay que frenarlo con `docker compose down` para liberar los puertos.
 
 Tests: `./mvnw verify` en `backend` (necesita Docker, usa Testcontainers) y `npm test` en `frontend`.
@@ -83,7 +114,7 @@ Tests: `./mvnw verify` en `backend` (necesita Docker, usa Testcontainers) y `npm
 - [x] 2 · Publicaciones: alojamientos, habitaciones y fotos
 - [x] 3 · Búsqueda y detalle
 - [x] 4 · Reservas sin solapamientos
-- [ ] 5 · Pagos con Mercado Pago (modo de prueba)
+- [x] 5 · Pagos: reserva con vencimiento y pago simulado. Mercado Pago queda preparado y apagado; falta probarlo con credenciales
 - [ ] 6 · Reseñas, favoritos, panel del anfitrión y mapa
 - [ ] 7 · Publicación
 
@@ -94,6 +125,7 @@ Tests: `./mvnw verify` en `backend` (necesita Docker, usa Testcontainers) y `npm
 - **Sesión:** access token de 15 minutos que vive solo en memoria, y refresh token en una cookie `httpOnly` y `SameSite=Strict`, de un solo uso y guardado como hash.
 - **Los guards de Angular solo ordenan la navegación:** los permisos se controlan en la API.
 - **Sin doble reserva:** una restricción de exclusión de PostgreSQL impide que dos reservas vigentes de una misma habitación se crucen, y el bloqueo del tipo de habitación hace que los pedidos simultáneos se atiendan de a uno. El día de salida queda libre para otro huésped.
+- **Pagos:** el aviso no se da por cierto: se verifica la firma y se consulta el pago a Mercado Pago. Cada pago se guarda una sola vez, y la reserva se bloquea mientras se aplica.
 - **Cada habitación es una fila:** bajar la cantidad las desactiva en vez de borrarlas, para no perder reservas futuras.
 - **Fotos:** el tipo se valida por el contenido del archivo, y el almacenamiento está detrás de una interfaz (disco o Cloudinary).
 - **Tests contra PostgreSQL real:** la regla de no solapar reservas usa funciones propias de PostgreSQL.

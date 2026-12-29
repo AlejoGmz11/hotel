@@ -27,6 +27,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       CLOUDINARY_URL: ${CLOUDINARY_URL:-}
       SEED_DEMO: ${SEED_DEMO:-true}
+      # Pagos: con MP_ACCESS_TOKEN (de prueba) van a Mercado Pago; sin él, son simulados.
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
+      PAYMENT_ARS_PER_USD: ${PAYMENT_ARS_PER_USD:-1500}
+      PAYMENTS_SIMULATED: ${PAYMENTS_SIMULATED:-true}
     volumes:
       - photos:/app/data/photos
     ports:

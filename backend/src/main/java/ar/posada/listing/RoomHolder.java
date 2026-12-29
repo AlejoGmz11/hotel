@@ -1,5 +1,7 @@
 package ar.posada.listing;
 
+import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -35,6 +37,18 @@ public class RoomHolder {
                 .findFirst()
                 .orElseThrow(() -> conflict("No quedan habitaciones para esas fechas"));
         return new Hold(roomId, Quote.of(roomType.getPricePerNight(), stay));
+    }
+
+    /**
+     * Vuelve a buscar lugar para una reserva vencida que terminó pagándose: la misma habitación
+     * si sigue libre, u otra del mismo tipo.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> retake(Long roomId, Stay stay) {
+        Long roomTypeId = roomTypes.typeOf(roomId);
+        roomTypes.lockById(roomTypeId);
+        List<Long> free = roomTypes.freeRooms(roomTypeId, stay.checkIn(), stay.checkOut());
+        return free.contains(roomId) ? Optional.of(roomId) : free.stream().findFirst();
     }
 
     private static ResponseStatusException conflict(String detail) {

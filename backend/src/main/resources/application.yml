@@ -27,6 +27,18 @@ server:
   port: ${SERVER_PORT:8081}
 
 app:
+  payments:
+    # Con token, los cobros van a Mercado Pago. Usar las credenciales DE PRUEBA.
+    access-token: ${MP_ACCESS_TOKEN:}
+    webhook-secret: ${MP_WEBHOOK_SECRET:}
+    # URL https por la que Mercado Pago llega a la app (en local, un túnel). Opcional.
+    public-url: ${APP_PUBLIC_URL:}
+    # Los precios son en dólares y se cobra en pesos. Es un valor de prueba: ajustalo.
+    ars-per-usd: ${PAYMENT_ARS_PER_USD:1500}
+    # Sin token, permite aprobar o rechazar pagos a mano. Solo para probar en local.
+    simulated: ${PAYMENTS_SIMULATED:false}
+    hold: 15m
+    check-every: 15s
   seed:
     # Carga alojamientos de muestra al arrancar (una sola vez).
     enabled: ${SEED_DEMO:false}

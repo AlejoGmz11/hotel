@@ -10,8 +10,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Entity
 @Table(name = "booking")
@@ -38,11 +40,15 @@ class Booking {
     private BookingStatus status;
 
     private Instant createdAt;
+    private String paymentReference;
+    private BigDecimal chargeArs;
+    private Instant expiresAt;
+    private String checkoutUrl;
 
     protected Booking() {
     }
 
-    Booking(Long roomId, Long guestId, BookingRequest request, Quote quote) {
+    Booking(Long roomId, Long guestId, BookingRequest request, Quote quote, BigDecimal chargeArs, Duration hold) {
         this.roomId = roomId;
         this.guestId = guestId;
         this.checkIn = request.checkIn();
@@ -53,9 +59,11 @@ class Booking {
         this.pricePerNight = quote.pricePerNight();
         this.serviceFee = quote.serviceFee();
         this.total = quote.total();
-        // Todavía sin cobro: con los pagos va a empezar como PENDING_PAYMENT.
-        this.status = BookingStatus.CONFIRMED;
+        this.status = BookingStatus.PENDING_PAYMENT;
         this.createdAt = Instant.now();
+        this.paymentReference = UUID.randomUUID().toString();
+        this.chargeArs = chargeArs;
+        this.expiresAt = createdAt.plus(hold);
     }
 
     /** Último día en que se puede cancelar. */
@@ -63,8 +71,24 @@ class Booking {
         return checkIn.minusDays(FREE_CANCELLATION_DAYS);
     }
 
+    /** Sin pagar se puede soltar cuando sea; pagada, hasta el plazo. */
     boolean canCancel() {
-        return status == BookingStatus.CONFIRMED && !Stay.today().isAfter(cancellableUntil());
+        return status == BookingStatus.PENDING_PAYMENT
+                || status == BookingStatus.CONFIRMED && !Stay.today().isAfter(cancellableUntil());
+    }
+
+    void confirm() {
+        status = BookingStatus.CONFIRMED;
+    }
+
+    /** Confirma en otra habitación del mismo tipo (o en la misma). */
+    void confirmIn(Long freeRoomId) {
+        roomId = freeRoomId;
+        confirm();
+    }
+
+    void expire() {
+        status = BookingStatus.EXPIRED;
     }
 
     void cancel() {
@@ -73,6 +97,30 @@ class Booking {
 
     Long getId() {
         return id;
+    }
+
+    Long getRoomId() {
+        return roomId;
+    }
+
+    String getPaymentReference() {
+        return paymentReference;
+    }
+
+    BigDecimal getChargeArs() {
+        return chargeArs;
+    }
+
+    Instant getExpiresAt() {
+        return expiresAt;
+    }
+
+    String getCheckoutUrl() {
+        return checkoutUrl;
+    }
+
+    void setCheckoutUrl(String checkoutUrl) {
+        this.checkoutUrl = checkoutUrl;
     }
 
     LocalDate getCheckIn() {

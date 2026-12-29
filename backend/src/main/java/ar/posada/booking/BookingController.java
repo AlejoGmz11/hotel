@@ -15,21 +15,31 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClientException;
 
 /** Reservas del usuario autenticado. */
 @RestController
 @RequestMapping("/api/bookings")
 class BookingController {
 
-    private final BookingService service;
+    record PaymentLink(String url) {
+    }
 
-    BookingController(BookingService service) {
+    record Simulation(boolean approve) {
+    }
+
+    private final BookingService service;
+    private final BookingPayments payments;
+
+    BookingController(BookingService service, BookingPayments payments) {
         this.service = service;
+        this.payments = payments;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     BookingResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BookingRequest request) {
+        payments.settleOverdue(request.roomTypeId());
         return service.create(guestId(jwt), request);
     }
 
@@ -41,6 +51,31 @@ class BookingController {
     @PostMapping("/{id}/cancel")
     BookingResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         return service.cancel(guestId(jwt), id);
+    }
+
+    @PostMapping("/{id}/payment")
+    PaymentLink pay(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return new PaymentLink(payments.checkoutUrl(guestId(jwt), id));
+    }
+
+    @PostMapping("/{id}/payment/check")
+    BookingResponse check(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        payments.check(guestId(jwt), id);
+        return service.get(guestId(jwt), id);
+    }
+
+    /** Solo existe con los pagos simulados; con Mercado Pago responde 404. */
+    @PostMapping("/{id}/payment/simulate")
+    BookingResponse simulate(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+            @RequestBody Simulation simulation) {
+        payments.simulate(guestId(jwt), id, simulation.approve());
+        return service.get(guestId(jwt), id);
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    ProblemDetail providerUnavailable() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "No pudimos comunicarnos con Mercado Pago. Probá de nuevo en un momento.");
     }
 
     /** Red de seguridad: si la base rechaza una superposición, es un conflicto y no un error. */

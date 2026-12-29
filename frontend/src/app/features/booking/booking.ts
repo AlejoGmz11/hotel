@@ -29,4 +29,8 @@ export interface Booking {
   status: BookingStatus;
   cancellableUntil: string;
   cancellable: boolean;
+  /** Hasta cuándo se aparta la habitación mientras se paga. */
+  expiresAt: string | null;
+  chargeArs: number | null;
+  refundPending: boolean;
 }

@@ -16,6 +16,9 @@ interface RoomTypeRepository extends JpaRepository<RoomType, Long> {
     @Query("select t from RoomType t where t.id = :id")
     Optional<RoomType> lockById(@Param("id") Long id);
 
+    @Query("select r.roomType.id from Room r where r.id = :roomId")
+    Long typeOf(@Param("roomId") Long roomId);
+
     @Query("select r.id from Room r where r.roomType.id = :id and r.active = true and "
             + PropertyRepository.NOT_BOOKED + " order by r.code")
     List<Long> freeRooms(@Param("id") Long id, @Param("checkIn") LocalDate checkIn,

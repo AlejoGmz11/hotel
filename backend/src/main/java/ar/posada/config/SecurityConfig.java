@@ -46,6 +46,8 @@ class SecurityConfig {
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/photos/**", "/api/properties",
                                 "/api/properties/*").permitAll()
+                        // Lo llama Mercado Pago, sin sesión: se verifica su firma.
+                        .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                         .requestMatchers("/api/host/**").hasRole("HOST")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server

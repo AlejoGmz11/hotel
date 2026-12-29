@@ -1,5 +1,12 @@
 # Se suma al application.yml principal: las fotos de los tests no tocan las de desarrollo.
 app:
+  payments:
+    access-token: ""
+    webhook-secret: clave-de-prueba-del-webhook
+    public-url: ""
+    simulated: true
+    # Los tests llaman a la revisión a mano.
+    check-every: 1h
   photos:
     dir: target/test-photos
     cloudinary-url: ""

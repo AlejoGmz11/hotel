@@ -66,7 +66,9 @@ class BookingTests {
     void reservaCongelandoElPrecioYLaMuestraEnMisViajes() throws Exception {
         reservar(huesped, llegada, salida)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
+                .andExpect(jsonPath("$.chargeArs").value(726000.0))
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty())
                 .andExpect(jsonPath("$.nights").value(4))
                 .andExpect(jsonPath("$.total").value(484.0));
 
@@ -121,9 +123,9 @@ class BookingTests {
         reservar(huesped, llegada, salida).andExpect(status().isCreated());
         String copiar = """
                 INSERT INTO booking (room_id, guest_id, check_in, check_out, guests, guest_name, phone,
-                    price_per_night, service_fee, total, status, created_at)
+                    price_per_night, service_fee, total, status, created_at, expires_at)
                 SELECT room_id, guest_id, check_in + ?, check_out + ?, guests, guest_name, phone,
-                    price_per_night, service_fee, total, status, created_at
+                    price_per_night, service_fee, total, status, created_at, expires_at
                 FROM booking WHERE room_id IN (SELECT id FROM room WHERE room_type_id = ?)
                 """;
 
@@ -169,7 +171,86 @@ class BookingTests {
         LocalDate pronto = llegada.minusDays(27);
         long id = idDe(reservar(huesped, pronto, pronto.plusDays(2)));
 
+        como(huesped, post("/api/bookings/" + id + "/payment/simulate")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\": true}"))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.cancellable").value(false));
+
         como(huesped, post("/api/bookings/" + id + "/cancel")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void unRechazoPermiteReintentarYPagadaNoSeCobraDeNuevo() throws Exception {
+        long id = idDe(reservar(huesped, llegada, salida));
+
+        simular(huesped, id, false).andExpect(jsonPath("$.status").value("PENDING_PAYMENT"));
+        simular(huesped, id, true).andExpect(jsonPath("$.status").value("CONFIRMED"));
+        simular(huesped, id, true).andExpect(status().isConflict());
+        como(huesped, post("/api/bookings/" + id + "/payment")).andExpect(status().isConflict());
+
+        assertThat(aprobados(id)).isEqualTo(1);
+    }
+
+    @Test
+    void siSePagaMuchasVecesALaVezSeCobraUna() throws Exception {
+        long id = idDe(reservar(huesped, llegada, salida));
+        int intentos = 6;
+        CountDownLatch largada = new CountDownLatch(1);
+        List<Integer> respuestas = new ArrayList<>();
+
+        try (var hilos = Executors.newFixedThreadPool(intentos)) {
+            List<Future<Integer>> pendientes = new ArrayList<>();
+            for (int i = 0; i < intentos; i++) {
+                pendientes.add(hilos.submit(() -> {
+                    largada.await();
+                    return simular(huesped, id, true).andReturn().getResponse().getStatus();
+                }));
+            }
+            largada.countDown();
+            for (Future<Integer> pendiente : pendientes) {
+                respuestas.add(pendiente.get());
+            }
+        }
+
+        assertThat(Collections.frequency(respuestas, 200)).isEqualTo(1);
+        assertThat(aprobados(id)).isEqualTo(1);
+    }
+
+    @Test
+    void noSePagaUnaReservaAjenaCanceladaNiVencida() throws Exception {
+        long id = idDe(reservar(huesped, llegada, salida));
+        simular(api.register(false), id, true).andExpect(status().isNotFound());
+
+        como(huesped, post("/api/bookings/" + id + "/cancel")).andExpect(status().isOk());
+        simular(huesped, id, true).andExpect(status().isConflict());
+
+        long otra = idDe(reservar(huesped, llegada, salida));
+        vencer(otra);
+        simular(huesped, otra, true).andExpect(status().isConflict());
+        assertThat(aprobados(id) + aprobados(otra)).isZero();
+    }
+
+    /** En estos tests la revisión periódica no corre. */
+    @Test
+    void unaReservaVencidaNoBloqueaAunqueNoHayaPasadoLaRevision() throws Exception {
+        long id = idDe(reservar(huesped, llegada, salida));
+        buscar(llegada, salida).andExpect(jsonPath("$.totalItems").value(0));
+        vencer(id);
+
+        buscar(llegada, salida).andExpect(jsonPath("$.totalItems").value(1));
+        reservar(api.register(false), llegada, salida).andExpect(status().isCreated());
+
+        como(huesped, get("/api/bookings/me")).andExpect(jsonPath("$[0].status").value("EXPIRED"));
+    }
+
+    @Test
+    void cancelarUnaReservaPagadaLaDejaParaReintegrar() throws Exception {
+        long id = idDe(reservar(huesped, llegada, salida));
+        simular(huesped, id, true).andExpect(status().isOk());
+
+        como(huesped, post("/api/bookings/" + id + "/cancel"))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.refundPending").value(true));
     }
 
     @Test
@@ -199,6 +280,20 @@ class BookingTests {
     private ResultActions reservar(String token, LocalDate desde, LocalDate hasta) throws Exception {
         return como(token, post("/api/bookings").contentType(MediaType.APPLICATION_JSON)
                 .content(pedido(desde, hasta, 2)));
+    }
+
+    private ResultActions simular(String token, long id, boolean aprobar) throws Exception {
+        return como(token, post("/api/bookings/" + id + "/payment/simulate")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\": " + aprobar + "}"));
+    }
+
+    private int aprobados(long id) {
+        return jdbc.queryForObject("select count(*) from payment where booking_id = ? and status = 'APPROVED'",
+                Integer.class, id);
+    }
+
+    private void vencer(long id) {
+        jdbc.update("update booking set expires_at = now() - interval '1 minute' where id = ?", id);
     }
 
     private String pedido(LocalDate desde, LocalDate hasta, int personas) {

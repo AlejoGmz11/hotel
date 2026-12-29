@@ -2,6 +2,9 @@ package ar.posada.booking;
 
 import ar.posada.listing.RoomHolder;
 import ar.posada.listing.Stay;
+import ar.posada.payment.PaymentProperties;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,17 +17,22 @@ class BookingService {
 
     private final BookingRepository bookings;
     private final RoomHolder rooms;
+    private final PaymentProperties payments;
 
-    BookingService(BookingRepository bookings, RoomHolder rooms) {
+    BookingService(BookingRepository bookings, RoomHolder rooms, PaymentProperties payments) {
         this.bookings = bookings;
         this.rooms = rooms;
+        this.payments = payments;
     }
 
     BookingResponse create(Long guestId, BookingRequest request) {
         Stay stay = Stay.of(request.checkIn(), request.checkOut());
         RoomHolder.Hold hold = rooms.hold(request.roomTypeId(), stay, request.guests());
-        Booking booking = bookings.saveAndFlush(new Booking(hold.roomId(), guestId, request, hold.quote()));
-        return find(guestId, booking.getId());
+        // El importe en pesos también queda congelado: es el que después se exige cobrar.
+        BigDecimal chargeArs = hold.quote().total().multiply(payments.arsPerUsd()).setScale(2, RoundingMode.HALF_UP);
+        Booking booking = bookings.saveAndFlush(
+                new Booking(hold.roomId(), guestId, request, hold.quote(), chargeArs, payments.hold()));
+        return get(guestId, booking.getId());
     }
 
     @Transactional(readOnly = true)
@@ -32,7 +40,14 @@ class BookingService {
         return bookings.findViews(guestId).stream().map(BookingResponse::from).toList();
     }
 
+    @Transactional(readOnly = true)
+    BookingResponse get(Long guestId, Long id) {
+        return BookingResponse.from(view(guestId, id));
+    }
+
     BookingResponse cancel(Long guestId, Long id) {
+        // Se bloquea para que no se confirme un pago mientras se cancela.
+        bookings.lockById(id);
         // Se busca por huésped: la reserva de otro se comporta como si no existiera.
         BookingView view = view(guestId, id);
         if (!view.booking().canCancel()) {
@@ -40,10 +55,6 @@ class BookingService {
         }
         view.booking().cancel();
         return BookingResponse.from(view);
-    }
-
-    private BookingResponse find(Long guestId, Long id) {
-        return BookingResponse.from(view(guestId, id));
     }
 
     private BookingView view(Long guestId, Long id) {
