@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+/* Colores y tipografías del diseño de posada */
+@theme {
+  --color-primary: #0f5e50;
+  --color-primary-dark: #0a4539;
+  --color-primary-soft: #e7f0ec;
+  --color-accent: #e8a33d;
+  --color-ink: #17211e;
+  --color-muted: #55605c;
+  --color-line: #e0e6e3;
+  --color-soft: #f4f6f4;
+
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+}
+
+body {
+  color: var(--color-ink);
+}
