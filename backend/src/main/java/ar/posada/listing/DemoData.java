@@ -5,6 +5,7 @@ import ar.posada.user.User;
 import ar.posada.user.UserRepository;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
@@ -21,6 +22,17 @@ class DemoData implements ApplicationRunner {
 
     static final String HOST_EMAIL = "demo@posada.test";
 
+    private static final Map<String, double[]> PLACES = Map.of(
+            "Refugio Sierra Clara", new double[] {-31.900, -64.780},
+            "Lodge Selva Misionera", new double[] {-25.610, -54.560},
+            "Apart Costa Norte", new double[] {-37.980, -57.545},
+            "Hotel Colonial Alto", new double[] {-24.790, -65.410},
+            "Posada Las Viñas", new double[] {-32.990, -68.880},
+            "Hotel Puerto Moreno", new double[] {-41.125, -71.360},
+            "Apart Centro Cívico", new double[] {-41.134, -71.310},
+            "Cabañas del Cerro", new double[] {-41.160, -71.440},
+            "Hostería Arrayanes", new double[] {-41.110, -71.420});
+
     private final UserRepository users;
     private final PropertyRepository properties;
     private final PasswordEncoder passwords;
@@ -35,6 +47,10 @@ class DemoData implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments arguments) {
         if (users.existsByEmail(HOST_EMAIL)) {
+            // Una base cargada antes de que hubiera mapa no tiene las ubicaciones.
+            properties.findByHostEmail(HOST_EMAIL).stream()
+                    .filter(property -> property.getLatitude() == null)
+                    .forEach(DemoData::locate);
             return;
         }
         // Clave al azar: nadie puede ingresar con la cuenta de muestra.
@@ -78,11 +94,19 @@ class DemoData implements ApplicationRunner {
                 room("Cabaña familiar", 4, 145, 2));
     }
 
+    private static void locate(Property property) {
+        double[] place = PLACES.get(property.getName());
+        if (place != null) {
+            property.locate(BigDecimal.valueOf(place[0]), BigDecimal.valueOf(place[1]));
+        }
+    }
+
     private void add(User host, String name, PropertyType type, String city, String province, String picture,
             String description, Set<Amenity> amenities, RoomTypeRequest... rooms) {
         Property property = new Property(host);
         property.update(new PropertyRequest(name, type, description, city, province, "Calle de muestra 100",
-                amenities));
+                amenities, null, null));
+        locate(property);
         for (RoomTypeRequest request : rooms) {
             RoomType roomType = new RoomType(property);
             roomType.update(request);

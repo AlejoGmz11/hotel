@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Type } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { Home } from '../home/home';
 import { Card, PropertyDetail } from './catalog';
 import { Detail } from './detail';
@@ -17,6 +18,8 @@ const card: Card = {
   amenities: ['WIFI'],
   coverUrl: '/seed/bariloche.svg',
   fromPrice: 78,
+  rating: { average: 4.5, count: 2 },
+  location: { latitude: -41.11, longitude: -71.42 },
 };
 
 const detalle: PropertyDetail = {
@@ -28,6 +31,9 @@ const detalle: PropertyDetail = {
   province: 'Río Negro',
   amenities: ['WIFI'],
   photos: ['/seed/bariloche.svg'],
+  rating: { average: 4, count: 1 },
+  reviews: [{ author: 'Lucía', rating: 4, comment: 'Volvería', date: '2026-12-20' }],
+  location: { latitude: -41.11, longitude: -71.42 },
   rooms: [
     { id: 1, name: 'Doble', capacity: 2, pricePerNight: 78, available: 0, quote: null },
     {
@@ -44,6 +50,8 @@ const detalle: PropertyDetail = {
 describe('Búsqueda', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
+      // El mapa necesita un navegador de verdad.
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
   });
@@ -104,6 +112,68 @@ describe('Búsqueda', () => {
 
     expect(navegar).not.toHaveBeenCalled();
     expect(pagina.textContent).toContain('La salida tiene que ser después de la llegada');
+  });
+
+  it('muestra calificación, reseñas y que la zona es aproximada', async () => {
+    const { pagina } = await abrir(Detail, { id: '9' }, detalle);
+
+    expect(pagina.textContent).toContain('4,0');
+    expect(pagina.textContent).toContain('1 reseña');
+    expect(pagina.textContent).toContain('Volvería');
+    expect(pagina.textContent).toContain('La zona es aproximada');
+  });
+
+  it('alterna entre lista y mapa, y avisa lo que no tiene ubicación', async () => {
+    const { fixture, pagina } = await abrir(Results, {}, {
+      ...resultados,
+      items: [card, { ...card, id: 10, location: null }],
+    });
+    const boton = [...pagina.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Ver mapa')!;
+
+    boton.click();
+    await fixture.whenStable();
+
+    expect(boton.textContent).toContain('Ver lista');
+    expect(pagina.textContent).toContain('Sin ubicación en esta página: 1');
+    expect(pagina.querySelector('app-property-card')).toBeNull();
+  });
+
+  it('guardar un favorito sin sesión lleva a ingresar', async () => {
+    const { pagina } = await abrir(Home, {}, resultados);
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    pagina.querySelector<HTMLButtonElement>('app-favorite-button button')!.click();
+
+    expect(navegar).toHaveBeenCalledWith(['/ingresar'], { queryParams: { volver: '/' } });
+  });
+
+  it('con sesión guarda el favorito y lo marca', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const ingreso = TestBed.inject(AuthService).login({ email: 'a@prueba.test', password: 'x' });
+    http.expectOne('/api/auth/login').flush({
+      accessToken: 't',
+      user: { id: 1, name: 'Ana', email: 'a@prueba.test', role: 'GUEST' },
+    });
+    await ingreso;
+    const fixture = TestBed.createComponent(Home);
+    TestBed.tick();
+    http.expectOne('/api/properties').flush(resultados);
+    // Los favoritos se piden al dibujar la primera tarjeta.
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+    http.expectOne('/api/favorites').flush([]);
+    await fixture.whenStable();
+    const boton = fixture.nativeElement.querySelector('app-favorite-button button') as HTMLButtonElement;
+    expect(boton.getAttribute('aria-pressed')).toBe('false');
+
+    boton.click();
+    http.expectOne({ method: 'PUT', url: '/api/favorites/9' }).flush(null);
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+    http.expectOne('/api/favorites').flush([card]);
+    await fixture.whenStable();
+
+    expect(boton.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('el detalle elige una habitación libre y muestra el total', async () => {

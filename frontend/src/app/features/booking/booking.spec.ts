@@ -19,6 +19,9 @@ const alojamiento: PropertyDetail = {
   province: 'Río Negro',
   amenities: [],
   photos: [],
+  rating: { average: null, count: 0 },
+  reviews: [],
+  location: null,
   rooms: [
     {
       id: 2,
@@ -53,6 +56,7 @@ const reserva: Booking = {
   expiresAt: null,
   chargeArs: 726000,
   refundPending: false,
+  reviewable: false,
 };
 
 const pendiente: Booking = {
@@ -203,6 +207,36 @@ describe('Reservas', () => {
     await fixture.whenStable();
 
     expect(pagina.textContent).toContain('Pago rechazado');
+  });
+
+  it('publica la reseña de una estadía terminada', async () => {
+    const terminada: Booking = { ...reserva, status: 'COMPLETED', cancellable: false, reviewable: true };
+    const { fixture, pagina, boton } = await abrir(Trips, {}, '/api/bookings/me', [terminada]);
+    boton('Pasados').click();
+    await fixture.whenStable();
+    boton('Dejar reseña').click();
+    await fixture.whenStable();
+
+    const comentario = pagina.querySelector('textarea')!;
+    comentario.value = 'Muy lindo';
+    comentario.dispatchEvent(new Event('input'));
+    boton('Publicar reseña').click();
+    await esperar();
+    await fixture.whenStable();
+    http.expectNone('/api/bookings/5/review');
+    expect(pagina.textContent).toContain('Elegí un puntaje');
+
+    pagina.querySelector<HTMLInputElement>('input[type=radio][value="4"]')!.click();
+    boton('Publicar reseña').click();
+    await esperar();
+    const peticion = http.expectOne('/api/bookings/5/review');
+    expect(peticion.request.body).toEqual({ rating: 4, comment: 'Muy lindo' });
+    peticion.flush({ ...terminada, reviewable: false });
+    await esperar();
+    await fixture.whenStable();
+
+    expect(pagina.textContent).toContain('Tu reseña ya está publicada');
+    expect(boton('Dejar reseña')).toBeUndefined();
   });
 
   it('cancela recién al segundo toque y la pasa a cancelados', async () => {

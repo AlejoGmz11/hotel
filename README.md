@@ -78,6 +78,29 @@ Los precios están en dólares y Mercado Pago cobra en pesos, al valor fijo de `
 - Los reintegros son manuales, desde el panel de Mercado Pago. **Mis viajes** marca los pagos que hay que devolver (reserva cancelada o vencida que se cobró igual).
 - Un reintegro o contracargo hecho después no cambia el estado de la reserva.
 
+## Reseñas, favoritos y mapa
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/bookings/{id}/review` | Reseña de 1 a 5 con comentario |
+| `GET /api/favorites` | Alojamientos guardados que siguen publicados |
+| `PUT` · `DELETE /api/favorites/{id}` | Guarda o quita un favorito |
+
+Solo puede reseñar quien se alojó, una vez por estadía y desde el día de salida. Se publica con el nombre de pila; el detalle muestra el promedio y las 10 más recientes.
+
+El mapa usa Leaflet con OpenStreetMap, así que necesita internet. El anfitrión marca la ubicación en el editor y es opcional. En público las coordenadas se redondean a un kilómetro, más o menos: la dirección exacta se ve recién en la reserva.
+
+## Panel del anfitrión
+
+`GET /api/host/bookings` devuelve las reservas de los alojamientos propios y cuatro números:
+
+- **Ingresos del mes:** estadías pagadas y vigentes que empiezan este mes, sin el cargo por servicio. Lo cancelado o reintegrado no suma.
+- **Ocupación:** noches confirmadas de los próximos 30 días sobre las habitaciones publicadas.
+- **Reservas nuevas:** las de los últimos 7 días, sin las canceladas.
+- **Calificación:** promedio de todas sus reseñas.
+
+Del huésped se ve el nombre y, solo mientras se lo espera o está alojado, el teléfono. El panel es de consulta: el anfitrión no puede cancelar reservas.
+
 ## Desarrollar
 
 Requiere JDK 21, Node 24 y Docker.
@@ -115,7 +138,7 @@ Tests: `./mvnw verify` en `backend` (necesita Docker, usa Testcontainers) y `npm
 - [x] 3 · Búsqueda y detalle
 - [x] 4 · Reservas sin solapamientos
 - [x] 5 · Pagos: reserva con vencimiento y pago simulado. Mercado Pago queda preparado y apagado; falta probarlo con credenciales
-- [ ] 6 · Reseñas, favoritos, panel del anfitrión y mapa
+- [x] 6 · Reseñas, favoritos, panel del anfitrión y mapa
 - [ ] 7 · Publicación
 
 ## Decisiones

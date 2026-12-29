@@ -13,6 +13,8 @@ record PropertyResponse(
         String province,
         String address,
         Set<Amenity> amenities,
+        BigDecimal latitude,
+        BigDecimal longitude,
         boolean published,
         List<RoomTypeResponse> roomTypes,
         List<PhotoResponse> photos) {
@@ -34,6 +36,8 @@ record PropertyResponse(
                 property.getProvince(),
                 property.getAddress(),
                 Set.copyOf(property.getAmenities()),
+                property.getLatitude(),
+                property.getLongitude(),
                 property.isPublished(),
                 property.getRoomTypes().stream()
                         .map(room -> new RoomTypeResponse(room.getId(), room.getName(), room.getCapacity(),

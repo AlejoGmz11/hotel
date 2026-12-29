@@ -30,6 +30,9 @@ export interface PropertyData {
   province: string;
   address: string;
   amenities: Amenity[];
+  /** Las dos o ninguna: sin ubicación no aparece en el mapa. */
+  latitude: number | null;
+  longitude: number | null;
 }
 
 export interface RoomTypeData {

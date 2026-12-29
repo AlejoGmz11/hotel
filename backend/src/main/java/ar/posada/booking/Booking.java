@@ -77,6 +77,16 @@ class Booking {
                 || status == BookingStatus.CONFIRMED && !Stay.today().isAfter(cancellableUntil());
     }
 
+    /** Confirmada y con la salida cumplida. */
+    boolean isCompleted() {
+        return status == BookingStatus.CONFIRMED && !checkOut.isAfter(Stay.today());
+    }
+
+    /** Lo que le toca al anfitrión: el cargo por servicio es de la plataforma. */
+    BigDecimal hostIncome() {
+        return total.subtract(serviceFee);
+    }
+
     void confirm() {
         status = BookingStatus.CONFIRMED;
     }
@@ -99,6 +109,10 @@ class Booking {
         return id;
     }
 
+    Long getGuestId() {
+        return guestId;
+    }
+
     Long getRoomId() {
         return roomId;
     }
@@ -109,6 +123,10 @@ class Booking {
 
     BigDecimal getChargeArs() {
         return chargeArs;
+    }
+
+    Instant getCreatedAt() {
+        return createdAt;
     }
 
     Instant getExpiresAt() {

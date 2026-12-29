@@ -3,6 +3,25 @@ import { Amenity, PropertyType } from '../host/listing';
 
 export const PROPERTIES = '/api/properties';
 
+export interface Rating {
+  /** null si todavía no hay reseñas. */
+  average: number | null;
+  count: number;
+}
+
+/** A un kilómetro más o menos: el lugar exacto se muestra recién en la reserva. */
+export interface Location {
+  latitude: number;
+  longitude: number;
+}
+
+export interface Review {
+  author: string;
+  rating: number;
+  comment: string;
+  date: string;
+}
+
 export interface Card {
   id: number;
   name: string;
@@ -12,6 +31,8 @@ export interface Card {
   amenities: Amenity[];
   coverUrl: string | null;
   fromPrice: number;
+  rating: Rating;
+  location: Location | null;
 }
 
 export interface SearchResults {
@@ -49,6 +70,10 @@ export interface PropertyDetail {
   amenities: Amenity[];
   photos: string[];
   rooms: RoomOption[];
+  rating: Rating;
+  /** Las más recientes. */
+  reviews: Review[];
+  location: Location | null;
 }
 
 /** Lo que viaja de una pantalla a otra por la URL. */
@@ -56,6 +81,12 @@ export interface Trip {
   checkIn?: string;
   checkOut?: string;
   guests?: string;
+}
+
+const ONE_DECIMAL = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export function formatRating(average: number): string {
+  return ONE_DECIMAL.format(average);
 }
 
 /** La API explica en `detail` por qué rechazó el pedido. */

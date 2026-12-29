@@ -7,10 +7,11 @@ import { AuthService } from './core/auth/auth.service';
   selector: 'app-root',
   template: `
     <header class="border-b border-line">
-      <div class="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-8">
+      <div class="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-x-3 px-4 py-2 sm:px-8">
         <a routerLink="/" class="font-display text-2xl font-bold text-primary">posada</a>
         <nav class="flex flex-wrap items-center gap-4 text-sm font-semibold">
           @if (auth.user(); as user) {
+            <a routerLink="/favoritos" class="flex min-h-11 items-center">Favoritos</a>
             <a routerLink="/mis-viajes" class="flex min-h-11 items-center">
               <span class="sm:hidden">Viajes</span><span class="hidden sm:inline">Mis viajes</span>
             </a>

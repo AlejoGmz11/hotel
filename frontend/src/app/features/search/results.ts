@@ -3,12 +3,13 @@ import { Component, computed, inject, input, linkedSignal, signal } from '@angul
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AMENITIES, Amenity, PROPERTY_TYPES } from '../host/listing';
 import { PROPERTIES, SearchResults, detailOf } from './catalog';
+import { MapPoint, MapView } from '../map/map';
 import { PropertyCard } from './property-card';
 import { SearchBar } from './search-bar';
 
 @Component({
   selector: 'app-results',
-  imports: [PropertyCard, RouterLink, SearchBar],
+  imports: [MapView, PropertyCard, RouterLink, SearchBar],
   template: `
     <main class="mx-auto max-w-7xl px-4 py-6 sm:px-8">
       <app-search-bar [criteria]="{ city: city(), checkIn: checkIn(), checkOut: checkOut(), guests: guests() }" />
@@ -59,7 +60,26 @@ import { SearchBar } from './search-bar';
           } @else if (results.error()) {
             <p class="field-error" role="alert">{{ problem() }}</p>
           } @else if (results.hasValue()) {
-            <h1 class="font-display text-2xl font-bold">{{ heading(results.value().totalItems) }}</h1>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h1 class="font-display text-2xl font-bold">{{ heading(results.value().totalItems) }}</h1>
+              @if (points().length) {
+                <button type="button" class="button-secondary" (click)="showMap.set(!showMap())">
+                  {{ showMap() ? 'Ver lista' : 'Ver mapa' }}
+                </button>
+              }
+            </div>
+            @if (showMap() && points().length) {
+              @defer {
+                <app-map class="mt-4 h-[60vh] min-h-80" label="Mapa de alojamientos" [points]="points()"
+                  (picked)="pickedId.set($event)" />
+              } @placeholder {
+                <div class="mt-4 h-[60vh] min-h-80 rounded-2xl bg-soft"></div>
+              }
+              <p class="mt-2 text-sm text-muted">{{ mapNote() }}</p>
+              @if (picked(); as card) {
+                <app-property-card class="mt-4 max-w-sm" [card]="card" [trip]="trip()" />
+              }
+            } @else {
             <ul class="mt-4 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
               @for (card of results.value().items; track card.id) {
                 <li><app-property-card [card]="card" [trip]="trip()" /></li>
@@ -67,6 +87,7 @@ import { SearchBar } from './search-bar';
                 <li class="text-muted">No encontramos nada con esos filtros. Probá con menos.</li>
               }
             </ul>
+            }
             @if (results.value().totalPages > 1) {
               <nav class="mt-8 flex items-center justify-center gap-4" aria-label="Páginas">
                 @if (results.value().page > 0) {
@@ -130,6 +151,23 @@ export class Results {
       page: this.page(),
     }),
   }));
+
+  protected readonly showMap = signal(false);
+  protected readonly points = computed<MapPoint[]>(() =>
+    (this.results.hasValue() ? this.results.value().items : []).flatMap(({ id, name, location, fromPrice }) =>
+      location ? [{ id, name, ...location, label: `US$ ${fromPrice}` }] : [],
+    ),
+  );
+  protected readonly pickedId = signal<number | undefined>(undefined);
+  /** Al cambiar de página o de filtros, lo elegido puede ya no estar. */
+  protected readonly picked = computed(() =>
+    this.results.hasValue() ? this.results.value().items.find((card) => card.id === this.pickedId()) : undefined,
+  );
+  protected readonly mapNote = computed(() => {
+    const missing = this.results.value()!.items.length - this.points().length;
+    const note = 'Tocá un precio para ver el alojamiento. Las ubicaciones son aproximadas.';
+    return missing ? `${note} Sin ubicación en esta página: ${missing}.` : note;
+  });
 
   protected readonly problem = computed(() =>
     detailOf(this.results.error(), 'No pudimos buscar. Probá de nuevo.'),

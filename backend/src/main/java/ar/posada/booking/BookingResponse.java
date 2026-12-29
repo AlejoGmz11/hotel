@@ -1,6 +1,5 @@
 package ar.posada.booking;
 
-import ar.posada.listing.Stay;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,12 +29,11 @@ record BookingResponse(
         boolean cancellable,
         Instant expiresAt,
         BigDecimal chargeArs,
-        boolean refundPending) {
+        boolean refundPending,
+        boolean reviewable) {
 
     static BookingResponse from(BookingView view) {
         Booking booking = view.booking();
-        boolean completed = booking.getStatus() == BookingStatus.CONFIRMED
-                && !booking.getCheckOut().isAfter(Stay.today());
         // Un solo pago corresponde a una reserva confirmada: el resto hay que devolverlo.
         boolean refundPending = switch (booking.getStatus()) {
             case CONFIRMED -> view.approvedPayments() > 1;
@@ -61,11 +59,12 @@ record BookingResponse(
                 booking.getPricePerNight(),
                 booking.getServiceFee(),
                 booking.getTotal(),
-                completed ? "COMPLETED" : booking.getStatus().name(),
+                booking.isCompleted() ? "COMPLETED" : booking.getStatus().name(),
                 booking.cancellableUntil(),
                 booking.canCancel(),
                 booking.getExpiresAt(),
                 booking.getChargeArs(),
-                refundPending);
+                refundPending,
+                view.reviewable());
     }
 }

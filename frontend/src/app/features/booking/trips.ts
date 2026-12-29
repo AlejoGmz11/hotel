@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { formatDay } from '../../core/dates';
 import { detailOf } from '../search/catalog';
 import { BOOKINGS, Booking, BookingStatus, STATUS_LABELS } from './booking';
+import { ReviewForm } from './review-form';
 import { GO_TO_CHECKOUT, PaymentLink, formatPesos } from './payment';
 
 const TABS: { label: string; statuses: BookingStatus[] }[] = [
@@ -15,7 +16,7 @@ const TABS: { label: string; statuses: BookingStatus[] }[] = [
 
 @Component({
   selector: 'app-trips',
-  imports: [RouterLink],
+  imports: [ReviewForm, RouterLink],
   template: `
     <main class="mx-auto max-w-4xl px-4 py-6 sm:px-8">
       <h1 class="font-display text-3xl font-bold">Mis viajes</h1>
@@ -76,12 +77,20 @@ const TABS: { label: string; statuses: BookingStatus[] }[] = [
                   @if (booking.propertyPublished) {
                     <a class="button-secondary" [routerLink]="['/alojamientos', booking.propertyId]">Ver alojamiento</a>
                   }
+                  @if (booking.reviewable && reviewing() !== booking.id) {
+                    <button type="button" class="button-secondary" (click)="reviewing.set(booking.id)">Dejar reseña</button>
+                  }
                   @if (booking.cancellable) {
                     <button type="button" class="button-secondary" (click)="cancel(booking.id)">
                       {{ confirming() === booking.id ? '¿Seguro? Tocá de nuevo' : 'Cancelar' }}
                     </button>
                   }
                 </div>
+                @if (booking.reviewable && reviewing() === booking.id) {
+                  <app-review-form [booking]="booking" (saved)="reviewed($event)" />
+                } @else if (thanked() === booking.id) {
+                  <p class="mt-3 text-sm font-semibold" role="status">¡Gracias! Tu reseña ya está publicada.</p>
+                }
               </div>
             </li>
           } @empty {
@@ -108,6 +117,8 @@ export class Trips {
   private readonly now = signal(Date.now());
   protected readonly tab = signal(0);
   protected readonly confirming = signal<number | undefined>(undefined);
+  protected readonly reviewing = signal<number | undefined>(undefined);
+  protected readonly thanked = signal<number | undefined>(undefined);
   protected readonly error = signal('');
 
   protected readonly bookings = httpResource<Booking[]>(() => `${BOOKINGS}/me`);
@@ -188,6 +199,12 @@ export class Trips {
 
   private replace(updated: Booking): void {
     this.bookings.update((all) => all?.map((booking) => (booking.id === updated.id ? updated : booking)));
+  }
+
+  protected reviewed(booking: Booking): void {
+    this.replace(booking);
+    this.reviewing.set(undefined);
+    this.thanked.set(booking.id);
   }
 
   /** El primer toque pide confirmación; el segundo cancela. */

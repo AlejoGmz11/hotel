@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { HostBookings, HostPanel } from './host-bookings';
 import { HostHome } from './host-home';
 import { Property } from './listing';
 import { PropertyEditor } from './property-editor';
@@ -15,6 +16,8 @@ const borrador: Property = {
   province: 'Río Negro',
   address: 'Av. Bustillo 1200',
   amenities: ['WIFI'],
+  latitude: null,
+  longitude: null,
   published: false,
   roomTypes: [],
   photos: [],
@@ -35,6 +38,8 @@ describe('Anfitrión', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
+      // El mapa necesita un navegador de verdad.
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
@@ -78,6 +83,61 @@ describe('Anfitrión', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Hostería Arrayanes');
     expect(fixture.nativeElement.textContent).toContain('Borrador');
+  });
+
+  it('guarda la ubicación completa y no la deja por la mitad', async () => {
+    const { fixture, pagina, boton, escribir } = await abrirEditor(borrador);
+
+    escribir('latitude', '-41.13352');
+    boton('Guardar cambios').click();
+    await esperar();
+    await fixture.whenStable();
+    http.expectNone(`${URL}/7`);
+    expect(pagina.textContent).toContain('Completá latitud y longitud');
+
+    escribir('longitude', '-71.31024');
+    boton('Guardar cambios').click();
+    await esperar();
+    const peticion = http.expectOne(`${URL}/7`);
+    expect(peticion.request.body).toMatchObject({ latitude: -41.13352, longitude: -71.31024 });
+    peticion.flush(borrador);
+  });
+
+  it('muestra las reservas recibidas y sus números', async () => {
+    const recibida = {
+      id: 5,
+      propertyId: 7,
+      propertyName: 'Hostería Arrayanes',
+      roomTypeName: 'Doble',
+      checkIn: '2099-01-12',
+      checkOut: '2099-01-15',
+      nights: 3,
+      guests: 2,
+      guestName: 'Bruno',
+      phone: '351 555-0000',
+      income: 1234.5,
+      status: 'CONFIRMED' as const,
+    };
+    const panel: HostPanel = {
+      summary: { monthIncome: 1234.5, occupancy: 10, newBookings: 1, rating: 4.5, reviewCount: 2 },
+      bookings: [recibida, { ...recibida, id: 6, guestName: 'Carla', phone: null, status: 'CANCELLED' }],
+    };
+    const fixture = TestBed.createComponent(HostBookings);
+    TestBed.tick();
+    http.expectOne('/api/host/bookings').flush(panel);
+    await fixture.whenStable();
+    const pagina: HTMLElement = fixture.nativeElement;
+
+    expect(pagina.textContent).toContain('US$ 1.234,5');
+    expect(pagina.textContent).toContain('10 %');
+    expect(pagina.textContent).toContain('4,5');
+    expect(pagina.querySelector('a[href="tel:351555-0000"]')).not.toBeNull();
+    expect(pagina.textContent).not.toContain('Carla');
+
+    [...pagina.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Canceladas')!.click();
+    await fixture.whenStable();
+    expect(pagina.textContent).toContain('Carla');
+    expect(pagina.textContent).not.toContain('Bruno');
   });
 
   it('en uno nuevo solo pide los datos', async () => {

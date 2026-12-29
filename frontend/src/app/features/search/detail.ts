@@ -1,21 +1,32 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { datesProblem, today } from '../../core/dates';
+import { datesProblem, formatDay, today } from '../../core/dates';
 import { AMENITIES, PROPERTY_TYPES } from '../host/listing';
-import { PROPERTIES, PropertyDetail, RoomOption, detailOf } from './catalog';
+import { FavoriteButton } from '../favorites/favorite-button';
+import { MapPoint, MapView } from '../map/map';
+import { PROPERTIES, PropertyDetail, RoomOption, detailOf, formatRating } from './catalog';
 
 @Component({
   selector: 'app-detail',
-  imports: [RouterLink],
+  imports: [FavoriteButton, MapView, RouterLink],
   template: `
     <main class="mx-auto max-w-6xl px-4 py-6 sm:px-8">
       @if (property(); as place) {
         <a routerLink="/buscar" [queryParams]="{ city: place.city }" class="text-sm font-semibold text-primary">
           ← Más en {{ place.city }}
         </a>
-        <h1 class="mt-2 font-display text-3xl font-bold">{{ place.name }}</h1>
-        <p class="text-muted">{{ types[place.type] }} · {{ place.city }}, {{ place.province }}</p>
+        <div class="mt-2 flex items-start justify-between gap-3">
+          <h1 class="font-display text-3xl font-bold">{{ place.name }}</h1>
+          <app-favorite-button [id]="place.id" [name]="place.name" />
+        </div>
+        <p class="text-muted">
+          {{ types[place.type] }} · {{ place.city }}, {{ place.province }}
+          @if (place.rating.average; as average) {
+            · <span aria-hidden="true">★</span><span class="sr-only">Calificación</span> {{ rating(average) }}
+            ({{ reviewCount(place.rating.count) }})
+          }
+        </p>
 
         <ul class="mt-4 flex snap-x gap-3 overflow-x-auto">
           @for (photo of place.photos; track photo; let index = $index) {
@@ -62,6 +73,34 @@ import { PROPERTIES, PropertyDetail, RoomOption, detailOf } from './catalog';
                   <li>{{ amenities[amenity] }}</li>
                 }
               </ul>
+            }
+
+            @if (point().length) {
+              <h2 class="mt-8 mb-3 font-display text-xl font-bold">Dónde queda</h2>
+              @defer (on viewport) {
+                <app-map class="h-72" [label]="'Zona de ' + place.name" [points]="point()" [approximate]="true" />
+              } @placeholder {
+                <div class="h-72 rounded-2xl bg-soft"></div>
+              }
+              <p class="mt-2 text-sm text-muted">La zona es aproximada. La dirección exacta la ves al reservar.</p>
+            }
+
+            <h2 class="mt-8 mb-3 font-display text-xl font-bold">Reseñas</h2>
+            <ul class="flex flex-col gap-4">
+              @for (review of place.reviews; track $index) {
+                <li class="rounded-xl border border-line p-4">
+                  <p class="font-bold">
+                    {{ review.author }} · <span aria-hidden="true">★</span><span class="sr-only">Puntaje</span> {{ review.rating }}
+                  </p>
+                  <p class="text-sm text-muted">{{ day(review.date) }}</p>
+                  <p class="mt-2 whitespace-pre-line break-words">{{ review.comment }}</p>
+                </li>
+              } @empty {
+                <li class="text-muted">Todavía no tiene reseñas.</li>
+              }
+            </ul>
+            @if (place.rating.count > place.reviews.length) {
+              <p class="mt-3 text-sm text-muted">Se muestran las {{ place.reviews.length }} más recientes.</p>
             }
           </div>
 
@@ -136,6 +175,8 @@ export class Detail {
   readonly checkOut = input<string>();
   readonly guests = input<string>();
 
+  protected readonly rating = formatRating;
+  protected readonly day = formatDay;
   protected readonly types = PROPERTY_TYPES;
   protected readonly amenities = AMENITIES;
   protected readonly min = today();
@@ -161,6 +202,10 @@ export class Detail {
     source: () => (this.loaded.hasValue() ? this.loaded.value() : undefined),
     computation: (value, previous) => value ?? (this.loaded.error() ? undefined : previous?.value),
   });
+  protected readonly point = computed<MapPoint[]>(() => {
+    const place = this.property();
+    return place?.location ? [{ id: place.id, name: place.name, ...place.location }] : [];
+  });
   protected readonly problem = computed(() =>
     detailOf(this.loaded.error(), 'No encontramos ese alojamiento.'),
   );
@@ -183,6 +228,10 @@ export class Detail {
       ? { roomType: room.id, checkIn: this.checkIn(), checkOut: this.checkOut(), guests: this.people() }
       : null;
   });
+
+  protected reviewCount(count: number): string {
+    return count === 1 ? '1 reseña' : `${count} reseñas`;
+  }
 
   protected unavailable(room: RoomOption): string | null {
     if (room.capacity < Number(this.people())) {

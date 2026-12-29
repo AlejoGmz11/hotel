@@ -33,4 +33,6 @@ export interface Booking {
   expiresAt: string | null;
   chargeArs: number | null;
   refundPending: boolean;
+  /** La estadía terminó y todavía no tiene reseña. */
+  reviewable: boolean;
 }

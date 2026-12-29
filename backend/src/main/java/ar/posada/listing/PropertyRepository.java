@@ -1,13 +1,16 @@
 package ar.posada.listing;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -48,6 +51,8 @@ interface PropertyRepository extends JpaRepository<Property, Long> {
 
     List<Property> findByHostIdOrderByIdDesc(Long hostId);
 
+    List<Property> findByHostEmail(String email);
+
     /** Buscar siempre por dueño: lo ajeno se comporta como si no existiera. */
     Optional<Property> findByIdAndHostId(Long id, Long hostId);
 
@@ -61,6 +66,61 @@ interface PropertyRepository extends JpaRepository<Property, Long> {
             @Param("maxPrice") BigDecimal maxPrice, @Param("amenities") Collection<Amenity> amenities,
             @Param("required") long required, @Param("checkIn") LocalDate checkIn,
             @Param("checkOut") LocalDate checkOut, Pageable pageable);
+
+    interface RatingRow {
+
+        Long getPropertyId();
+
+        Double getAverage();
+
+        long getTotal();
+    }
+
+    @Query("""
+            select r.roomType.property.id as propertyId, avg(rv.rating) as average, count(rv) as total
+            from Review rv join Booking b on b.id = rv.bookingId join Room r on r.id = b.roomId
+            where r.roomType.property.id in :ids
+            group by r.roomType.property.id
+            """)
+    List<RatingRow> ratings(@Param("ids") Collection<Long> ids);
+
+    interface ReviewRow {
+
+        String getAuthor();
+
+        int getRating();
+
+        String getComment();
+
+        Instant getCreatedAt();
+    }
+
+    @Query("""
+            select u.name as author, rv.rating as rating, rv.comment as comment, rv.createdAt as createdAt
+            from Review rv join Booking b on b.id = rv.bookingId join Room r on r.id = b.roomId
+            join User u on u.id = b.guestId
+            where r.roomType.property.id = :id
+            order by rv.createdAt desc, rv.id desc
+            """)
+    List<ReviewRow> reviews(@Param("id") Long id, Limit limit);
+
+    @Query(nativeQuery = true, value = """
+            select f.property_id from favorite f join property p on p.id = f.property_id
+            where f.user_id = :userId and p.published
+            order by f.created_at desc, f.property_id desc
+            """)
+    List<Long> favoriteIds(@Param("userId") Long userId);
+
+    /** Guardar dos veces lo mismo no es un error. */
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            insert into favorite (user_id, property_id) values (:userId, :propertyId) on conflict do nothing
+            """)
+    void addFavorite(@Param("userId") Long userId, @Param("propertyId") Long propertyId);
+
+    @Modifying
+    @Query(nativeQuery = true, value = "delete from favorite where user_id = :userId and property_id = :propertyId")
+    void removeFavorite(@Param("userId") Long userId, @Param("propertyId") Long propertyId);
 
     @Query("select count(r) from Room r where r.roomType.id = :roomTypeId and r.active = true and " + AVAILABLE)
     int countFreeRooms(@Param("roomTypeId") Long roomTypeId, @Param("checkIn") LocalDate checkIn,

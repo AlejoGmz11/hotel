@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
 
 /* Colores y tipografías del diseño de posada */
 @theme {
@@ -17,6 +18,30 @@
 
 body {
   color: var(--color-ink);
+}
+
+/* Los pines los crea Leaflet, fuera de las plantillas. */
+.map-price,
+.map-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  background: var(--color-primary);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.map-price {
+  padding: 0.45rem 0.7rem;
+  border-radius: 99px;
+  color: white;
+  font: 700 0.8rem var(--font-sans);
+  white-space: nowrap;
+}
+
+.map-dot {
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
 }
 
 @layer components {

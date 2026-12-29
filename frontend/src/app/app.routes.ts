@@ -29,6 +29,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/booking/trips').then((m) => m.Trips),
   },
   {
+    path: 'favoritos',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/favorites/favorites-page').then((m) => m.FavoritesPage),
+  },
+  {
     path: 'pago-simulado/:id',
     canActivate: [authGuard],
     loadComponent: () =>
@@ -41,6 +46,10 @@ export const routes: Routes = [
       {
         path: '',
         loadComponent: () => import('./features/host/host-home').then((m) => m.HostHome),
+      },
+      {
+        path: 'reservas',
+        loadComponent: () => import('./features/host/host-bookings').then((m) => m.HostBookings),
       },
       {
         path: 'nuevo',

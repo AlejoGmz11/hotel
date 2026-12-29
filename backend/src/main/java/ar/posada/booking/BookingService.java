@@ -18,11 +18,14 @@ class BookingService {
     private final BookingRepository bookings;
     private final RoomHolder rooms;
     private final PaymentProperties payments;
+    private final ReviewRepository reviews;
 
-    BookingService(BookingRepository bookings, RoomHolder rooms, PaymentProperties payments) {
+    BookingService(BookingRepository bookings, RoomHolder rooms, PaymentProperties payments,
+            ReviewRepository reviews) {
         this.bookings = bookings;
         this.rooms = rooms;
         this.payments = payments;
+        this.reviews = reviews;
     }
 
     BookingResponse create(Long guestId, BookingRequest request) {
@@ -55,6 +58,17 @@ class BookingService {
         }
         view.booking().cancel();
         return BookingResponse.from(view);
+    }
+
+    BookingResponse review(Long guestId, Long id, ReviewRequest request) {
+        // Se bloquea para que dos envíos a la vez no choquen: el segundo ve la reseña del primero.
+        bookings.lockById(id);
+        BookingView view = view(guestId, id);
+        if (!view.reviewable()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta estadía no se puede reseñar");
+        }
+        reviews.saveAndFlush(new Review(id, request));
+        return get(guestId, id);
     }
 
     private BookingView view(Long guestId, Long id) {

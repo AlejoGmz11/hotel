@@ -1,5 +1,6 @@
-import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormField, FormRoot, form, maxLength, required } from '@angular/forms/signals';
+import { MapPoint, MapView } from '../map/map';
 import { HostApi } from './host-api';
 import {
   AMENITIES,
@@ -10,9 +11,11 @@ import {
   errorMessage,
 } from './listing';
 
+type Place = Pick<Property, 'latitude' | 'longitude'>;
+
 @Component({
   selector: 'app-property-form',
-  imports: [FormField, FormRoot],
+  imports: [FormField, FormRoot, MapView],
   template: `
     <form [formRoot]="form" class="grid gap-4 sm:grid-cols-2">
       <div>
@@ -74,6 +77,36 @@ import {
           }
         </div>
       </fieldset>
+      <fieldset class="sm:col-span-2">
+        <legend class="label">Ubicación en el mapa (opcional)</legend>
+        <p class="mb-3 text-sm text-muted">
+          Tocá el mapa o escribí las coordenadas. En público se muestra solo la zona aproximada.
+        </p>
+        @defer (on viewport) {
+          <app-map class="h-72" label="Mapa para elegir la ubicación" [points]="point()" [editable]="true"
+            (placed)="place.set($event)" />
+        } @placeholder {
+          <div class="h-72 rounded-2xl bg-soft"></div>
+        }
+        <div class="mt-3 flex flex-wrap items-end gap-3">
+          <div class="w-36">
+            <label for="latitude" class="label">Latitud</label>
+            <input id="latitude" type="number" step="any" min="-90" max="90" class="field"
+              [value]="place().latitude ?? ''" (input)="setPlace('latitude', $event)" />
+          </div>
+          <div class="w-36">
+            <label for="longitude" class="label">Longitud</label>
+            <input id="longitude" type="number" step="any" min="-180" max="180" class="field"
+              [value]="place().longitude ?? ''" (input)="setPlace('longitude', $event)" />
+          </div>
+          @if (point().length) {
+            <button type="button" class="button-secondary min-h-12" (click)="place.set(nowhere)">Quitar ubicación</button>
+          }
+        </div>
+        @if (placeProblem(); as problem) {
+          <p class="field-error">{{ problem }}</p>
+        }
+      </fieldset>
       <div class="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button type="submit" class="button" [disabled]="form().submitting()">
           {{ property() ? 'Guardar cambios' : 'Crear alojamiento' }}
@@ -93,6 +126,21 @@ export class PropertyForm implements OnInit {
   protected readonly amenityList = Object.entries(AMENITIES) as [Amenity, string][];
   protected readonly amenities = signal(new Set<Amenity>());
   protected readonly message = signal('');
+  protected readonly nowhere: Place = { latitude: null, longitude: null };
+  protected readonly place = signal<Place>(this.nowhere);
+  protected readonly placeProblem = computed(() => {
+    const { latitude, longitude } = this.place();
+    if ((latitude === null) !== (longitude === null)) {
+      return 'Completá latitud y longitud, o dejá las dos vacías';
+    }
+    return Math.abs(latitude ?? 0) > 90 || Math.abs(longitude ?? 0) > 180 ? 'Esas coordenadas no existen' : '';
+  });
+  protected readonly point = computed<MapPoint[]>(() => {
+    const { latitude, longitude } = this.place();
+    return latitude === null || longitude === null || this.placeProblem()
+      ? []
+      : [{ id: 0, name: 'Ubicación elegida', latitude, longitude }];
+  });
 
   private readonly model = signal({
     name: '',
@@ -126,7 +174,13 @@ export class PropertyForm implements OnInit {
       const { name, type, description, city, province, address } = property;
       this.model.set({ name, type, description, city, province, address });
       this.amenities.set(new Set(property.amenities));
+      this.place.set({ latitude: property.latitude, longitude: property.longitude });
     }
+  }
+
+  protected setPlace(field: keyof Place, event: Event): void {
+    const { value } = event.target as HTMLInputElement;
+    this.place.update((place) => ({ ...place, [field]: value === '' ? null : Number(value) }));
   }
 
   protected toggle(amenity: Amenity): void {
@@ -140,8 +194,12 @@ export class PropertyForm implements OnInit {
   }
 
   private async save(): Promise<void> {
+    if (this.placeProblem()) {
+      this.message.set('Revisá la ubicación');
+      return;
+    }
     this.message.set('');
-    const data = { ...this.model(), amenities: [...this.amenities()] };
+    const data = { ...this.model(), amenities: [...this.amenities()], ...this.place() };
     const id = this.property()?.id;
     try {
       this.saved.emit(id ? await this.api.update(id, data) : await this.api.create(data));

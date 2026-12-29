@@ -129,8 +129,7 @@ class AuthTests {
 
         mockMvc.perform(get("/api/host/bookings")).andExpect(status().isUnauthorized());
         pedirComoAnfitrion(huesped).andExpect(status().isForbidden());
-        // Pasa la seguridad; el 404 es porque el endpoint llega en una fase posterior.
-        pedirComoAnfitrion(anfitrion).andExpect(status().isNotFound());
+        pedirComoAnfitrion(anfitrion).andExpect(status().isOk());
         // Con la firma alterada el token deja de valer.
         pedirComoAnfitrion(anfitrion.substring(0, anfitrion.lastIndexOf('.') + 1) + "A".repeat(43))
                 .andExpect(status().isUnauthorized());

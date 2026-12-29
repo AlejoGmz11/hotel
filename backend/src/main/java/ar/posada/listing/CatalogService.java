@@ -3,12 +3,14 @@ package ar.posada.listing;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 class CatalogService {
 
     static final int PAGE_SIZE = 12;
+    private static final int LATEST_REVIEWS = 10;
 
     /** Sin fechas, un rango que no se cruza con ninguna reserva. */
     private static final LocalDate NO_DATE = LocalDate.of(1900, 1, 1);
@@ -48,13 +51,24 @@ class CatalogService {
                 stay == null ? NO_DATE : stay.checkOut(),
                 PageRequest.of(criteria.page() == null ? 0 : criteria.page(), PAGE_SIZE));
 
-        Map<Long, Property> found = properties
-                .findAllById(hits.map(PropertyRepository.SearchHit::getId).getContent()).stream()
-                .collect(Collectors.toMap(Property::getId, Function.identity()));
+        List<Long> ids = hits.map(PropertyRepository.SearchHit::getId).getContent();
+        Map<Long, Property> found = byId(ids);
+        Map<Long, Rating> ratings = ratings(ids);
         List<SearchResponse.Card> cards = hits.stream()
-                .map(hit -> card(found.get(hit.getId()), hit.getFromPrice()))
+                .map(hit -> card(found.get(hit.getId()), hit.getFromPrice(), ratings))
                 .toList();
         return new SearchResponse(cards, hits.getNumber(), hits.getTotalPages(), hits.getTotalElements());
+    }
+
+    /** Las tarjetas de estos alojamientos, en el mismo orden y con su habitación más barata. */
+    List<SearchResponse.Card> cards(List<Long> ids) {
+        Map<Long, Property> found = byId(ids);
+        Map<Long, Rating> ratings = ratings(ids);
+        return ids.stream()
+                .map(found::get)
+                .map(property -> card(property, property.getRoomTypes().stream()
+                        .map(RoomType::getPricePerNight).min(Comparator.naturalOrder()).orElse(null), ratings))
+                .toList();
     }
 
     PropertyDetail detail(Long id, LocalDate checkIn, LocalDate checkOut) {
@@ -71,17 +85,36 @@ class CatalogService {
                 property.getDescription(), property.getCity(), property.getProvince(),
                 Set.copyOf(property.getAmenities()),
                 property.getPhotos().stream().map(Photo::getUrl).toList(),
-                rooms);
+                rooms,
+                ratings(List.of(id)).getOrDefault(id, Rating.NONE),
+                properties.reviews(id, Limit.of(LATEST_REVIEWS)).stream()
+                        .map(row -> new PropertyDetail.ReviewItem(row.getAuthor().strip().split("\\s+")[0],
+                                row.getRating(), row.getComment(),
+                                LocalDate.ofInstant(row.getCreatedAt(), Stay.ARGENTINA)))
+                        .toList(),
+                Location.approximate(property));
+    }
+
+    private Map<Long, Property> byId(List<Long> ids) {
+        return properties.findAllById(ids).stream()
+                .collect(Collectors.toMap(Property::getId, Function.identity()));
+    }
+
+    private Map<Long, Rating> ratings(List<Long> ids) {
+        return ids.isEmpty() ? Map.of() : properties.ratings(ids).stream().collect(Collectors.toMap(
+                PropertyRepository.RatingRow::getPropertyId, row -> new Rating(row.getAverage(), row.getTotal())));
     }
 
     private static Stay stay(LocalDate checkIn, LocalDate checkOut) {
         return checkIn == null && checkOut == null ? null : Stay.of(checkIn, checkOut);
     }
 
-    private static SearchResponse.Card card(Property property, BigDecimal fromPrice) {
+    private static SearchResponse.Card card(Property property, BigDecimal fromPrice,
+            Map<Long, Rating> ratings) {
         String cover = property.getPhotos().isEmpty() ? null : property.getPhotos().getFirst().getUrl();
         return new SearchResponse.Card(property.getId(), property.getName(), property.getType(), property.getCity(),
-                property.getProvince(), Set.copyOf(property.getAmenities()), cover, fromPrice);
+                property.getProvince(), Set.copyOf(property.getAmenities()), cover, fromPrice,
+                ratings.getOrDefault(property.getId(), Rating.NONE), Location.approximate(property));
     }
 
     /** Sin tildes ni mayúsculas, y con los comodines de LIKE tomados como texto. */

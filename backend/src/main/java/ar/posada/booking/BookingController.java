@@ -53,6 +53,13 @@ class BookingController {
         return service.cancel(guestId(jwt), id);
     }
 
+    @PostMapping("/{id}/review")
+    @ResponseStatus(HttpStatus.CREATED)
+    BookingResponse review(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+            @Valid @RequestBody ReviewRequest request) {
+        return service.review(guestId(jwt), id, request);
+    }
+
     @PostMapping("/{id}/payment")
     PaymentLink pay(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         return new PaymentLink(payments.checkoutUrl(guestId(jwt), id));

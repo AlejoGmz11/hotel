@@ -11,7 +11,10 @@ import { PROPERTY_TYPES, Property } from './listing';
     <main class="mx-auto max-w-7xl px-4 py-10 sm:px-8">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="font-display text-3xl font-bold">Mis alojamientos</h1>
-        <a routerLink="/anfitrion/nuevo" class="button">Nuevo alojamiento</a>
+        <div class="flex flex-wrap gap-3">
+          <a routerLink="/anfitrion/reservas" class="button-secondary min-h-12">Reservas recibidas</a>
+          <a routerLink="/anfitrion/nuevo" class="button">Nuevo alojamiento</a>
+        </div>
       </div>
 
       @if (properties.isLoading()) {

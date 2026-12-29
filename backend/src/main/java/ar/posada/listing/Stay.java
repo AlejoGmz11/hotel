@@ -9,7 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Estadía: se entra el día de llegada y la noche de salida ya no cuenta. */
 public record Stay(LocalDate checkIn, LocalDate checkOut) {
 
-    private static final ZoneId ARGENTINA = ZoneId.of("America/Argentina/Buenos_Aires");
+    static final ZoneId ARGENTINA = ZoneId.of("America/Argentina/Buenos_Aires");
     private static final int MAX_NIGHTS = 30;
     private static final int MAX_DAYS_AHEAD = 730;
 

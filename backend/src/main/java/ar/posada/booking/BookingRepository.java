@@ -16,7 +16,8 @@ interface BookingRepository extends JpaRepository<Booking, Long> {
                 t.name,
                 (select ph.url from Photo ph where ph.property = p
                     and ph.position = (select min(other.position) from Photo other where other.property = p)),
-                (select count(pay) from Payment pay where pay.bookingId = b.id and pay.status = 'APPROVED'))
+                (select count(pay) from Payment pay where pay.bookingId = b.id and pay.status = 'APPROVED'),
+                (select count(rv) from Review rv where rv.bookingId = b.id), p.host.id)
             from Booking b
             join Room r on r.id = b.roomId
             join r.roomType t
@@ -28,6 +29,32 @@ interface BookingRepository extends JpaRepository<Booking, Long> {
 
     @Query(VIEW + " where b.id = :id and b.guestId = :guestId")
     Optional<BookingView> findView(@Param("guestId") Long guestId, @Param("id") Long id);
+
+    /** Lo que venció sin pagarse no le interesa al anfitrión. */
+    @Query(VIEW + """
+             where p.host.id = :hostId and b.status <> 'EXPIRED'
+              and not (b.status = 'PENDING_PAYMENT' and b.expiresAt <= :now)
+            order by b.checkIn, b.id
+            """)
+    List<BookingView> findReceived(@Param("hostId") Long hostId, @Param("now") Instant now);
+
+    @Query("select count(r) from Room r where r.active = true and r.roomType.property.published = true "
+            + "and r.roomType.property.host.id = :hostId")
+    long countRooms(@Param("hostId") Long hostId);
+
+    interface HostRating {
+
+        Double getAverage();
+
+        long getTotal();
+    }
+
+    @Query("""
+            select avg(rv.rating) as average, count(rv) as total
+            from Review rv join Booking b on b.id = rv.bookingId join Room r on r.id = b.roomId
+            where r.roomType.property.host.id = :hostId
+            """)
+    HostRating hostRating(@Param("hostId") Long hostId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")

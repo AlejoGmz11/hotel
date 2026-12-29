@@ -17,6 +17,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -44,6 +46,8 @@ class Property {
     private String city;
     private String province;
     private String address;
+    private BigDecimal latitude;
+    private BigDecimal longitude;
     private boolean published;
 
     @Column(name = "created_at")
@@ -78,10 +82,17 @@ class Property {
         city = request.city();
         province = request.province();
         address = request.address();
+        locate(request.latitude(), request.longitude());
         amenities.clear();
         if (request.amenities() != null) {
             amenities.addAll(request.amenities());
         }
+    }
+
+    /** Las dos coordenadas, o ninguna. */
+    void locate(BigDecimal latitude, BigDecimal longitude) {
+        this.latitude = latitude == null ? null : latitude.setScale(5, RoundingMode.HALF_UP);
+        this.longitude = longitude == null ? null : longitude.setScale(5, RoundingMode.HALF_UP);
     }
 
     void setPublished(boolean published) {
@@ -114,6 +125,14 @@ class Property {
 
     String getAddress() {
         return address;
+    }
+
+    BigDecimal getLatitude() {
+        return latitude;
+    }
+
+    BigDecimal getLongitude() {
+        return longitude;
     }
 
     boolean isPublished() {

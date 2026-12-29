@@ -8,6 +8,6 @@ record SearchResponse(List<Card> items, int page, int totalPages, long totalItem
 
     /** fromPrice es la habitación más barata que cumple los filtros. */
     record Card(Long id, String name, PropertyType type, String city, String province, Set<Amenity> amenities,
-            String coverUrl, BigDecimal fromPrice) {
+            String coverUrl, BigDecimal fromPrice, Rating rating, Location location) {
     }
 }
