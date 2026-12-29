@@ -14,7 +14,7 @@ import { AuthService } from './core/auth/auth.service';
             @if (user.role === 'HOST') {
               <a routerLink="/anfitrion" class="flex min-h-11 items-center">Modo anfitrión</a>
             }
-            <span class="max-w-40 truncate text-muted">{{ user.name }}</span>
+            <span class="hidden max-w-40 truncate text-muted sm:inline">{{ user.name }}</span>
             <button type="button" class="button-secondary" (click)="logout()">Salir</button>
           } @else {
             <a routerLink="/ingresar" class="button-secondary">Ingresar</a>

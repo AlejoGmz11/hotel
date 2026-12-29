@@ -12,7 +12,22 @@ export const routes: Routes = [
   {
     path: 'anfitrion',
     canActivate: [hostGuard],
-    loadComponent: () => import('./features/host/host-home').then((m) => m.HostHome),
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./features/host/host-home').then((m) => m.HostHome),
+      },
+      {
+        path: 'nuevo',
+        loadComponent: () =>
+          import('./features/host/property-editor').then((m) => m.PropertyEditor),
+      },
+      {
+        path: 'alojamientos/:id',
+        loadComponent: () =>
+          import('./features/host/property-editor').then((m) => m.PropertyEditor),
+      },
+    ],
   },
   { path: '**', redirectTo: '' },
 ];

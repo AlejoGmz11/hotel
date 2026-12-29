@@ -25,6 +25,9 @@ services:
       DB_PASSWORD: posada
       # Opcional: sin definirla, la API genera una clave temporal al arrancar.
       JWT_SECRET: ${JWT_SECRET:-}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+    volumes:
+      - photos:/app/data/photos
     ports:
       - "127.0.0.1:${API_PORT:-8081}:8081"
     depends_on:
@@ -47,3 +50,4 @@ services:
 
 volumes:
   db-data:
+  photos:

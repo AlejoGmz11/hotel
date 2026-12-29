@@ -8,7 +8,7 @@ RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN adduser -D posada
+RUN adduser -D posada && mkdir -p /app/data/photos && chown -R posada /app/data
 USER posada
 COPY --from=build /app/target/posada-api.jar app.jar
 EXPOSE 8081

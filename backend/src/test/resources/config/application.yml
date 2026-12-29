@@ -1,0 +1,5 @@
+# Se suma al application.yml principal: las fotos de los tests no tocan las de desarrollo.
+app:
+  photos:
+    dir: target/test-photos
+    cloudinary-url: ""

@@ -6,8 +6,16 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5434/posada}
     username: ${DB_USER:posada}
     password: ${DB_PASSWORD:posada}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        # Carga las colecciones de a tandas en vez de una consulta por fila.
+        default_batch_fetch_size: 32
     hibernate:
       # El esquema lo maneja Flyway; Hibernate solo comprueba que coincida.
       ddl-auto: validate
@@ -19,6 +27,10 @@ server:
   port: ${SERVER_PORT:8081}
 
 app:
+  photos:
+    # Sin CLOUDINARY_URL las fotos se guardan en disco.
+    cloudinary-url: ${CLOUDINARY_URL:}
+    dir: ${PHOTOS_DIR:./data/photos}
   auth:
     # Clave para firmar los JWT (32 bytes o más). Si queda vacía se genera una al
     # arrancar: sirve en desarrollo, pero invalida los access tokens al reiniciar.
