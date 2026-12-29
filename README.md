@@ -20,6 +20,19 @@ docker compose up -d --build --wait
 
 Para apagarlo: `docker compose down`. Si un puerto está ocupado, se cambia con `DB_PORT`, `API_PORT` o `WEB_PORT`.
 
+## Cuentas
+
+Desde la web se crea una cuenta de huésped o de anfitrión; el rol de administrador no se puede pedir.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/auth/register` | Crea la cuenta e inicia sesión |
+| `POST /api/auth/login` | Inicia sesión |
+| `POST /api/auth/refresh` | Renueva la sesión |
+| `POST /api/auth/logout` | Cierra la sesión |
+
+Fuera de tu máquina hay que definir `JWT_SECRET` (32 bytes o más) y servir todo por HTTPS.
+
 ## Desarrollar
 
 Requiere JDK 21, Node 24 y Docker.
@@ -50,7 +63,7 @@ Tests: `./mvnw verify` en `backend` (necesita Docker, usa Testcontainers) y `npm
 ## Hoja de ruta
 
 - [x] 0 · Base: proyecto, Docker Compose, Flyway, CI
-- [ ] 1 · Cuentas: registro, login, JWT y roles
+- [x] 1 · Cuentas: registro, login, JWT y roles
 - [ ] 2 · Publicaciones: alojamientos, habitaciones y fotos
 - [ ] 3 · Búsqueda y detalle
 - [ ] 4 · Reservas sin solapamientos
@@ -62,4 +75,6 @@ Tests: `./mvnw verify` en `backend` (necesita Docker, usa Testcontainers) y `npm
 
 - **Monolito modular:** un solo backend ordenado por dominio; microservicios sumarían complejidad sin beneficio a esta escala.
 - **El esquema lo maneja Flyway:** Hibernate solo lo valida.
+- **Sesión:** access token de 15 minutos que vive solo en memoria, y refresh token en una cookie `httpOnly` y `SameSite=Strict`, de un solo uso y guardado como hash.
+- **Los guards de Angular solo ordenan la navegación:** los permisos se controlan en la API.
 - **Tests contra PostgreSQL real:** la regla de no solapar reservas usa funciones propias de PostgreSQL.

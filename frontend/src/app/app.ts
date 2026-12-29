@@ -1,16 +1,45 @@
-import { Component } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { AuthService } from './core/auth/auth.service';
 
 @Component({
   imports: [RouterLink, RouterOutlet],
   selector: 'app-root',
   template: `
     <header class="border-b border-line">
-      <div class="mx-auto flex min-h-19 max-w-7xl items-center px-4 sm:px-8">
+      <div class="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-8">
         <a routerLink="/" class="font-display text-2xl font-bold text-primary">posada</a>
+        <nav class="flex flex-wrap items-center gap-4 text-sm font-semibold">
+          @if (auth.user(); as user) {
+            @if (user.role === 'HOST') {
+              <a routerLink="/anfitrion" class="flex min-h-11 items-center">Modo anfitrión</a>
+            }
+            <span class="max-w-40 truncate text-muted">{{ user.name }}</span>
+            <button type="button" class="button-secondary" (click)="logout()">Salir</button>
+          } @else {
+            <a routerLink="/ingresar" class="button-secondary">Ingresar</a>
+          }
+        </nav>
       </div>
+      @if (logoutFailed()) {
+        <p class="field-error px-4 pb-2 text-right" role="alert">No pudimos cerrar la sesión.</p>
+      }
     </header>
     <router-outlet />
   `,
 })
-export class App {}
+export class App {
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  protected readonly logoutFailed = signal(false);
+
+  protected async logout(): Promise<void> {
+    this.logoutFailed.set(false);
+    try {
+      await this.auth.logout();
+      await this.router.navigateByUrl('/');
+    } catch {
+      this.logoutFailed.set(true);
+    }
+  }
+}

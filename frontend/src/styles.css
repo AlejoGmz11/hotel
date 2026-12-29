@@ -18,3 +18,25 @@
 body {
   color: var(--color-ink);
 }
+
+@layer components {
+  .label {
+    @apply mb-1.5 block text-sm font-semibold;
+  }
+
+  .field {
+    @apply h-12 w-full rounded-xl border border-muted/70 px-3.5;
+  }
+
+  .field-error {
+    @apply mt-1 text-sm text-red-700;
+  }
+
+  .button {
+    @apply flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-dark disabled:opacity-60;
+  }
+
+  .button-secondary {
+    @apply flex min-h-11 cursor-pointer items-center rounded-xl border border-line px-4 font-semibold hover:bg-soft;
+  }
+}
