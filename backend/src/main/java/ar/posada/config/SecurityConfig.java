@@ -44,7 +44,8 @@ class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/auth/**", "/actuator/health/**",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/photos/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/photos/**", "/api/properties",
+                                "/api/properties/*").permitAll()
                         .requestMatchers("/api/host/**").hasRole("HOST")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server

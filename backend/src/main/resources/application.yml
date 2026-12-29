@@ -27,6 +27,9 @@ server:
   port: ${SERVER_PORT:8081}
 
 app:
+  seed:
+    # Carga alojamientos de muestra al arrancar (una sola vez).
+    enabled: ${SEED_DEMO:false}
   photos:
     # Sin CLOUDINARY_URL las fotos se guardan en disco.
     cloudinary-url: ${CLOUDINARY_URL:}

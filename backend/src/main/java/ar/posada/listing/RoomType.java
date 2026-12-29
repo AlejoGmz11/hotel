@@ -66,6 +66,10 @@ class RoomType {
         return (int) rooms.stream().filter(Room::isActive).count();
     }
 
+    Property getProperty() {
+        return property;
+    }
+
     Long getId() {
         return id;
     }

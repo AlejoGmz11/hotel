@@ -11,8 +11,13 @@ import { AuthService } from './core/auth/auth.service';
         <a routerLink="/" class="font-display text-2xl font-bold text-primary">posada</a>
         <nav class="flex flex-wrap items-center gap-4 text-sm font-semibold">
           @if (auth.user(); as user) {
+            <a routerLink="/mis-viajes" class="flex min-h-11 items-center">
+              <span class="sm:hidden">Viajes</span><span class="hidden sm:inline">Mis viajes</span>
+            </a>
             @if (user.role === 'HOST') {
-              <a routerLink="/anfitrion" class="flex min-h-11 items-center">Modo anfitrión</a>
+              <a routerLink="/anfitrion" class="flex min-h-11 items-center">
+                <span class="sm:hidden">Anfitrión</span><span class="hidden sm:inline">Modo anfitrión</span>
+              </a>
             }
             <span class="hidden max-w-40 truncate text-muted sm:inline">{{ user.name }}</span>
             <button type="button" class="button-secondary" (click)="logout()">Salir</button>

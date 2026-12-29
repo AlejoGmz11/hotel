@@ -26,6 +26,7 @@ services:
       # Opcional: sin definirla, la API genera una clave temporal al arrancar.
       JWT_SECRET: ${JWT_SECRET:-}
       CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+      SEED_DEMO: ${SEED_DEMO:-true}
     volumes:
       - photos:/app/data/photos
     ports:

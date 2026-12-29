@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './core/auth/auth.guard';
 import { hostGuard } from './core/auth/host.guard';
 import { Home } from './features/home/home';
 
@@ -8,6 +9,24 @@ export const routes: Routes = [
   {
     path: 'registro',
     loadComponent: () => import('./features/auth/register').then((m) => m.Register),
+  },
+  {
+    path: 'buscar',
+    loadComponent: () => import('./features/search/results').then((m) => m.Results),
+  },
+  {
+    path: 'alojamientos/:id',
+    loadComponent: () => import('./features/search/detail').then((m) => m.Detail),
+  },
+  {
+    path: 'alojamientos/:id/reservar',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/booking/checkout').then((m) => m.Checkout),
+  },
+  {
+    path: 'mis-viajes',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/booking/trips').then((m) => m.Trips),
   },
   {
     path: 'anfitrion',

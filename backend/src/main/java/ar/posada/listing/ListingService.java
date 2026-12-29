@@ -3,6 +3,7 @@ package ar.posada.listing;
 import ar.posada.photo.PhotoStorage.StoredPhoto;
 import ar.posada.user.UserRepository;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,7 +75,12 @@ class ListingService {
             throw conflict("Es la única habitación: despublicá antes de quitarla");
         }
         property.getRoomTypes().remove(roomType);
-        return save(property);
+        try {
+            return save(property);
+        } catch (DataIntegrityViolationException e) {
+            // Las reservas apuntan a sus habitaciones, incluso las canceladas.
+            throw conflict("Esta habitación tiene reservas y no se puede quitar");
+        }
     }
 
     /** Se consulta antes de subir el archivo, para no guardar lo que se va a rechazar. */
